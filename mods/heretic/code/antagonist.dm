@@ -126,6 +126,9 @@ GLOBAL_TYPED_NEW(heretics, /datum/antagonist/heretic)
 	/// When TRUE, show the path selection hub instead of a branch tree
 	var/ui_viewing_hub = TRUE
 
+	///name of the UI that will try to open
+	var/ui_name = "AntagInfoHeretic"
+
 	faction = "heretic"
 
 /datum/antagonist/heretic/get_extra_panel_options(datum/mind/player)
@@ -491,6 +494,157 @@ GLOBAL_TYPED_NEW(heretics, /datum/antagonist/heretic)
 	else
 		knowledge_data["desc"] = initial(knowledge.desc)
 	return knowledge_data
+
+/*
+// Since we have no other TGUI for antags, our parent call placed here
+/datum/antagonist/heretic/ui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, ui_name, name)
+		ui.open()
+	ui?.set_autoupdate(FALSE)
+
+/datum/antagonist/heretic/ui_data(mob/user)
+	var/list/data = list("charges" = knowledge_points)
+
+	data["objectives"] = get_objectives()
+	data["can_change_objective"] = can_assign_self_objectives
+
+	data["paths"] = path_info
+	data["passive_level"] = passive_level
+
+	data["total_sacrifices"] = total_sacrifices
+	data["ascended"] = ascended
+	data["points_to_aura"] = points_to_aura
+
+	var/list/tree_data = list()
+	var/list/shop_knowledge = list()
+
+	// This should be cached in some way, but the fact that final knowledge
+	// has to update its disabled state based on whether all objectives are complete,
+	// makes this very difficult. I'll figure it out one day maybe
+	for(var/knowledge_path in researched_knowledge)
+		var/list/knowledge_info = researched_knowledge[knowledge_path]
+		/// draft knowledges are only shown post-research
+		var/list/knowledge_data = get_knowledge_data(knowledge_path, researched_knowledge, TRUE, knowledge_info[HKT_CATEGORY])
+		var/category = knowledge_info[HKT_CATEGORY]
+
+		var/depth = knowledge_info[HKT_DEPTH]
+		while(depth > length(tree_data))
+			tree_data += list(list("nodes" = list()))
+
+		if(category == HERETIC_KNOWLEDGE_SHOP || category == HERETIC_KNOWLEDGE_DRAFT)
+			shop_knowledge += list(knowledge_data)
+			continue
+
+		tree_data[depth]["nodes"] += list(knowledge_data)
+
+	// TODO: sanity for purchasing categories as bypasses are likely rn
+	var/list/heretic_tree = heretic_shops[HERETIC_KNOWLEDGE_TREE]
+	var/list/researchable_knowledges = get_researchable_knowledge()
+	for(var/datum/heretic_knowledge/knowledge_path as anything in heretic_tree)
+		if(ispath(knowledge_path, /datum/heretic_knowledge/limited_amount/starting))
+			continue
+		var/list/knowledge_info = heretic_tree[knowledge_path]
+		if(!(knowledge_info[HKT_ID] in researchable_knowledges))
+			continue
+		var/list/knowledge_data = get_knowledge_data(knowledge_path, heretic_tree, FALSE)
+		var/depth = knowledge_data[HKT_DEPTH]
+
+		while(depth > length(tree_data))
+			tree_data += list(list("nodes" = list()))
+
+		tree_data[depth]["nodes"] += list(knowledge_data)
+
+
+	if(!heretic_path)
+		data["knowledge_tiers"] = tree_data
+		return data
+
+	var/list/heretic_drafts = heretic_shops[HERETIC_KNOWLEDGE_DRAFT]
+	for(var/datum/heretic_knowledge/knowledge_path as anything in heretic_drafts)
+		var/list/knowledge_info = heretic_drafts[knowledge_path]
+		if(!(knowledge_info[HKT_ID] in researchable_knowledges))
+			continue
+		var/list/knowledge_data = get_knowledge_data(knowledge_path, heretic_drafts, FALSE, HERETIC_KNOWLEDGE_DRAFT)
+
+		var/depth = knowledge_data[HKT_DEPTH]
+		while(depth > length(tree_data))
+			tree_data += list(list("nodes" = list()))
+
+		tree_data[depth]["nodes"] += list(knowledge_data)
+
+	data["knowledge_tiers"] = tree_data
+	var/list/shop = heretic_shops[HERETIC_KNOWLEDGE_SHOP]
+	for(var/knowledge_path in shop)
+		var/list/knowledge_info = shop[knowledge_path]
+		if(!(knowledge_info[HKT_ID] in researchable_knowledges))
+			continue
+
+		var/list/knowledge_data = get_knowledge_data(knowledge_path, shop, FALSE, HERETIC_KNOWLEDGE_SHOP)
+		shop_knowledge += list(knowledge_data)
+
+	data["knowledge_shop"] = shop_knowledge
+
+	return data
+
+/datum/antagonist/heretic/tgui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(. || ui.user != owner.current)
+		return TRUE
+	switch(action)
+		if("change_objectives")
+			submit_player_objective()
+			return TRUE
+
+	if(.)
+		return
+
+	switch(action)
+		if("research")
+			var/datum/heretic_knowledge/researched_path = text2path(params["path"])
+			if(!ispath(researched_path, /datum/heretic_knowledge))
+				CRASH("Heretic attempted to learn non-heretic_knowledge path! (Got: [researched_path || "invalid path"])")
+			var/shop_category = params["category"]
+			if(!researchable_knowledge(researched_path, shop_category))
+				message_admins("Heretic [key_name(owner)] potentially attempted to href exploit to learn knowledge they can't learn!")
+				CRASH("Heretic attempted to learn knowledge they can't learn! (Got: [researched_path])")
+			if(ispath(researched_path, /datum/heretic_knowledge/ultimate) & can_ascend() != HERETIC_CAN_ASCEND)
+				message_admins("Heretic [key_name(owner)] potentially attempted to href exploit to learn ascension knowledge without completing objectives!")
+				CRASH("Heretic attempted to learn a final knowledge despite not being able to ascend!")
+
+
+			if(!purchase_knowledge(researched_path, shop_category))
+				return FALSE
+			update_data_for_all_viewers()
+			log_heretic_knowledge("[key_name(owner)] gained knowledge: [initial(researched_path.name)]")
+			return TRUE
+
+/datum/antagonist/heretic/proc/researchable_knowledge(datum/heretic_knowledge/knowledge_path, shop_category = HERETIC_KNOWLEDGE_TREE)
+	var/list/knowledge_info = heretic_shops[shop_category][knowledge_path]
+	if(knowledge_info[HKT_ID] in get_researchable_knowledge())
+		return TRUE
+	return FALSE
+
+/datum/antagonist/heretic/submit_player_objective(retain_existing = FALSE, retain_escape = TRUE, force = FALSE)
+	if (isnull(owner) || isnull(owner.current))
+		return
+	var/confirmed = tgui_alert(
+		owner.current,
+		message = "Are you sure? You will no longer be able to Ascend.",
+		title = "Reject the call?",
+		buttons = list("Yes", "No"),
+	) == "Yes"
+	if (!confirmed)
+		return
+	return ..()
+
+/datum/antagonist/heretic/tgui_status(mob/user, datum/ui_state/state)
+	if(isnull(owner.current) || owner.current.stat == DEAD) // If the owner is dead, we can't show the UI.
+		return UI_UPDATE
+	return ..()
+
+*/
 
 /datum/antagonist/heretic/ui_interact(mob/living/user, ui_key = "main", datum/nanoui/ui = null, force_open = 1, datum/nanoui/master_ui = null, datum/topic_state/state = GLOB.self_state)
 	if(user != owner?.current)
