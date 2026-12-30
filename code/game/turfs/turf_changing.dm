@@ -143,6 +143,8 @@
 				var/turf/simulated/checksim = checking
 				if (istype(checksim))
 					checksim.update_external_atmos_participation()
+				else // [SIERRA-ADD]
+					checking.last_outside_check = OUTSIDE_UNCERTAIN
 				if(!checking.is_open())
 					break
 
@@ -209,6 +211,12 @@
 	if(!..())
 		return 0
 	paint_color = other.paint_color
+	stripe_color = other.stripe_color
+	can_open = other.can_open
+	set_material(other.material, other.reinf_material)
+	hitsound = material.hitsound
+	construction_stage = other.construction_stage
+	set_health(other.get_current_health())
 	return 1
 
 //No idea why resetting the base appearence from New() isn't enough, but without this it doesn't work

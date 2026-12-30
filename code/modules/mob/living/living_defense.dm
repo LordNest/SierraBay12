@@ -47,7 +47,11 @@
 		bullet_impact_visuals(P, def_zone, damaged)
 	if(damaged || P.nodamage) // Run the block computation if we did damage or if we only use armor for effects (nodamage)
 		. = get_blocked_ratio(def_zone, P.damage_type, flags, P.armor_penetration, P.damage)
-	P.on_hit(src, ., def_zone)
+	// [SIERRA-EDIT] - COMBAT_EXTENDED - (Эффекты снарядов, зависящие от пробития: /mods/combat_extended/code/projectile_effects.dm, боль против брони: /mods/combat_extended/code/agony_armor.dm)
+	// P.on_hit(src, ., def_zone) // SIERRA-EDIT - ORIGINAL
+	P.ce_block_stopped_effects(src, def_zone)
+	P.on_hit(src, P.ce_get_on_hit_blocked(.), def_zone)
+	// [/SIERRA-EDIT]
 
 	if(ai_holder && P.firer)
 		ai_holder.react_to_attack(P.firer)
@@ -208,8 +212,14 @@
 /mob/living/momentum_do(power, datum/thrownthing/TT, atom/movable/AM)
 	if(power >= 0.75)		//snowflake to enable being pinned to walls
 		var/direction = TT.init_dir
-		throw_at(get_edge_target_turf(src, direction), min((TT.maxrange - TT.dist_travelled) * power, 10), throw_speed * min(power, 1.5), callback = new Callback(src, TYPE_PROC_REF(/mob/living, pin_to_wall), AM,direction))
-		visible_message(SPAN_DANGER("\The [src] staggers under the impact!"),SPAN_DANGER("You stagger under the impact!"))
+		var/range = min(round(power, 1), 10)
+		var/speed = throw_speed * min(power, 1.5)
+		var/callback = new Callback(src, PROC_REF(pin_to_wall), AM, direction)
+		throw_at(get_edge_target_turf(src, direction), range, speed, callback = callback)
+		visible_message(
+			SPAN_DANGER("\The [src] staggers under the impact!"),
+			SPAN_DANGER("You stagger under the impact!")
+		)
 		return
 
 	. = ..()

@@ -137,6 +137,10 @@
 	var/failure_timer = 0               // Cooldown thing for apc outage event
 	var/force_update = 0
 	var/emp_hardened = 0
+	// [SIERRA-ADD] - Cache frequent component lookups used every APC Process() tick
+	var/obj/item/stock_parts/power/battery/cached_battery
+	var/obj/item/stock_parts/power/terminal/cached_terminal
+	// [/SIERRA-ADD]
 
 	/**
 	 * List of images. Cached icon overlays for the lock indicator.
@@ -271,6 +275,8 @@
 	power_change()
 
 /obj/machinery/power/apc/Destroy()
+	cached_battery = null // [SIERRA-ADD]
+	cached_terminal = null // [SIERRA-ADD]
 	src.update()
 	area.apc = null
 	area.power_light = 0
@@ -305,9 +311,27 @@
 
 	queue_icon_update()
 
+/obj/machinery/power/apc/RefreshParts() // [SIERRA-ADD]
+	. = ..()
+	cached_battery = get_component_of_type(/obj/item/stock_parts/power/battery)
+	cached_terminal = get_component_of_type(/obj/item/stock_parts/power/terminal)
+
+/obj/machinery/power/apc/component_destroyed(obj/item/component) // [SIERRA-ADD]
+	if(component == cached_battery)
+		cached_battery = null
+	if(component == cached_terminal)
+		cached_terminal = null
+	return ..()
+
 /obj/machinery/power/apc/proc/terminal()
-	var/obj/item/stock_parts/power/terminal/term = get_component_of_type(/obj/item/stock_parts/power/terminal)
+	var/obj/item/stock_parts/power/terminal/term = cached_terminal || (cached_terminal = get_component_of_type(/obj/item/stock_parts/power/terminal)) // [SIERRA-EDIT]
 	return term && term.terminal
+
+// [SIERRA-ADD] - Avoid generic component list scans on every APC Process/update tick
+/obj/machinery/power/apc/get_cell()
+	var/obj/item/stock_parts/power/battery/bat = cached_battery || (cached_battery = get_component_of_type(/obj/item/stock_parts/power/battery))
+	return bat && bat.cell
+// [/SIERRA-ADD]
 
 /obj/machinery/power/apc/examine(mob/user, distance)
 	. = ..()
@@ -780,7 +804,7 @@
 			return TRUE
 
 /obj/machinery/power/apc/interface_interact(mob/user)
-	ui_interact(user)
+	tgui_interact(user)
 	return TRUE
 
 /obj/machinery/power/apc/ui_interact(mob/user, ui_key = "main", datum/nanoui/ui = null, force_open = 1)
@@ -873,6 +897,13 @@
 		area.power_environ = 0
 
 	area.power_change()
+
+	// [SIERRA-ADD] - Ensure battery backup resumes recharging once ENVIRON power returns
+	if(area.power_environ)
+		var/obj/item/stock_parts/power/battery/bat = cached_battery || (cached_battery = get_component_of_type(/obj/item/stock_parts/power/battery))
+		if(bat && bat.can_charge && !(bat.status & PART_STAT_PROCESSING) && bat.cell && !bat.cell.fully_charged())
+			bat.start_processing(src)
+	// [/SIERRA-ADD]
 
 	var/obj/item/cell/cell = get_cell()
 	if(!cell || cell.charge <= 0)
@@ -981,10 +1012,12 @@
 	if(autoset(equipment, 2) >= POWERCHAN_ON)
 		. += area.usage(EQUIP)
 	if(autoset(environ, 1) >= POWERCHAN_ON)
-		. += area.usage(EQUIP)
+		. += area.usage(ENVIRON) // [SIERRA-EDIT] - Check ENVIRON usage instead of duplicate EQUIP lookup
 
 /obj/machinery/power/apc/Process()
-	if(!area.requires_power)
+	// [SIERRA-EDIT] - Inline hot area/terminal/cell checks, drop no-op parent call, and prevent low-charge flicker loops
+	var/area/A = src.area
+	if(!A.requires_power)
 		return PROCESS_KILL
 
 	if(MACHINE_IS_BROKEN(src) || GET_FLAGS(stat, MACHINE_STAT_MAINT))
@@ -997,10 +1030,12 @@
 		force_update = 1
 		return
 
-	lastused_light = (lighting >= POWERCHAN_ON) ? area.usage(LIGHT) : 0
-	lastused_equip = (equipment >= POWERCHAN_ON) ? area.usage(EQUIP) : 0
-	lastused_environ = (environ >= POWERCHAN_ON) ? area.usage(ENVIRON) : 0
-	area.clear_usage()
+	lastused_light = (lighting >= POWERCHAN_ON) ? (A.used_light + A.oneoff_light) : 0
+	lastused_equip = (equipment >= POWERCHAN_ON) ? (A.used_equip + A.oneoff_equip) : 0
+	lastused_environ = (environ >= POWERCHAN_ON) ? (A.used_environ + A.oneoff_environ) : 0
+	A.oneoff_equip = 0
+	A.oneoff_light = 0
+	A.oneoff_environ = 0
 
 	lastused_total = lastused_light + lastused_equip + lastused_environ
 
@@ -1010,9 +1045,10 @@
 	var/last_en = environ
 	var/last_ch = charging
 
-	var/obj/machinery/power/terminal/terminal = terminal()
-	var/avail = (terminal && terminal.avail()) || 0
-	var/excess = (terminal && terminal.surplus()) || 0
+	var/obj/machinery/power/terminal/terminal = cached_terminal ? cached_terminal.terminal : terminal()
+	var/datum/powernet/PN = terminal && terminal.powernet
+	var/avail = PN ? PN.avail : 0
+	var/excess = PN ? (avail - PN.load) : 0
 
 	if(!avail)
 		main_status = 0
@@ -1021,27 +1057,29 @@
 	else
 		main_status = 2
 
-	var/obj/item/cell/cell = get_cell()
+	var/obj/item/stock_parts/power/battery/power = cached_battery || (cached_battery = get_component_of_type(/obj/item/stock_parts/power/battery))
+	var/obj/item/cell/cell = power && power.cell
+	var/apc_powered = !GET_FLAGS(stat, MACHINE_STAT_NOPOWER)
 	if(!cell || shorted) // We aren't going to be doing any power processing in this case.
 		charging = 0
 	else
-		..() // Actual processing happens in here.
-
 		if(debug)
 			log_debug("Status: [main_status] - Excess: [excess] - Last Equip: [lastused_equip] - Last Light: [lastused_light] - Longterm: [longtermpower]")
 
 		//update state
-		var/obj/item/stock_parts/power/battery/power = get_component_of_type(/obj/item/stock_parts/power/battery)
-		lastused_charging = max(power && power.cell && (power.cell.charge - power.last_cell_charge) * CELLRATE, 0)
+		var/cell_charge = cell.charge
+		lastused_charging = max((cell_charge - power.last_cell_charge) * CELLRATE, 0)
 		charging = lastused_charging ? 1 : 0
-		if(cell.fully_charged())
+		if(cell_charge >= cell.maxcharge)
 			charging = 2
 
-		if(!is_powered())
+		if(!apc_powered && (excess > 0 || (cell_charge > 0 && cell_charge >= max(1, CELLRATE * get_power_usage()))))
 			power_change() // We are the ones responsible for triggering listeners once power returns, so we run this to detect possible changes.
+			apc_powered = !GET_FLAGS(stat, MACHINE_STAT_NOPOWER)
 
 	// Set channels depending on how much charge we have left
-	update_channels()
+	update_channels(FALSE, cell, apc_powered)
+	// [/SIERRA-EDIT]
 
 	// update icon & area power if anything changed
 	if(last_lt != lighting || last_eq != equipment || last_en != environ || force_update)
@@ -1051,16 +1089,20 @@
 	else if (last_ch != charging)
 		queue_icon_update()
 
-/obj/machinery/power/apc/proc/update_channels(suppress_alarms = FALSE)
+/obj/machinery/power/apc/proc/update_channels(suppress_alarms = FALSE, obj/item/cell/cell = null, apc_powered = null)
+	// [SIERRA-EDIT] - Accept pre-fetched cell/power flags and fast-path steady powered APCs
 	// Allow the APC to operate as normal if the cell can charge
-	if(charging && longtermpower < 10)
-		longtermpower += 1
+	if(charging)
+		if(longtermpower < 10)
+			longtermpower += 1
 	else if(longtermpower > -10)
 		longtermpower -= 2
-	var/obj/item/cell/cell = get_cell()
-	var/percent = cell && cell.percent()
+	if(!cell)
+		cell = get_cell()
+	if(isnull(apc_powered))
+		apc_powered = !GET_FLAGS(stat, MACHINE_STAT_NOPOWER)
 
-	if(!cell || shorted || (!is_powered()) || !operating)
+	if(!cell || shorted || !apc_powered || !operating)
 		if(autoflag != 0)
 			equipment = autoset(equipment, 0)
 			lighting = autoset(lighting, 0)
@@ -1068,7 +1110,14 @@
 			if(!suppress_alarms)
 				GLOB.power_alarm.triggerAlarm(loc, src)
 			autoflag = 0
-	else if((percent > AUTO_THRESHOLD_LIGHTING) || longtermpower >= 0)              // Put most likely at the top so we don't check it last, effeciency 101
+		return
+
+	if(autoflag == 3 && longtermpower >= 0)
+		return
+
+	var/percent = cell.maxcharge && (100.0 * cell.charge / cell.maxcharge)
+
+	if((percent > AUTO_THRESHOLD_LIGHTING) || longtermpower >= 0)              // Put most likely at the top so we don't check it last, effeciency 101
 		if(autoflag != 3)
 			equipment = autoset(equipment, 1)
 			lighting = autoset(lighting, 1)
@@ -1091,6 +1140,7 @@
 			if(!suppress_alarms)
 				GLOB.power_alarm.triggerAlarm(loc, src)
 			autoflag = 1
+	// [/SIERRA-EDIT]
 
 // val 0=off, 1=off(auto) 2=on 3=on(auto)
 // on 0=off, 1=on, 2=autooff
@@ -1171,10 +1221,12 @@
 
 /obj/machinery/power/apc/proc/set_chargemode(new_mode)
 	chargemode = new_mode
-	var/obj/item/stock_parts/power/battery/power = get_component_of_type(/obj/item/stock_parts/power/battery)
+	var/obj/item/stock_parts/power/battery/power = cached_battery || (cached_battery = get_component_of_type(/obj/item/stock_parts/power/battery)) // [SIERRA-EDIT]
 	if(power)
 		power.can_charge = chargemode
 		power.charge_wait_counter = initial(power.charge_wait_counter)
+		if(chargemode && !(power.status & PART_STAT_PROCESSING) && power.cell && !power.cell.fully_charged()) // [SIERRA-ADD]
+			power.start_processing(src)
 
 // overload the lights in this APC area
 /obj/machinery/power/apc/proc/overload_lighting(chance = 100)
@@ -1236,3 +1288,135 @@
 
 
 #undef APC_UPDATE_ICON_COOLDOWN
+
+#define APC_LOCAL_PCHAN_OFF 0
+
+#define APC_LOCAL_PCHAN_OFF_TEMP 1
+
+#define APC_LOCAL_PCHAN_OFF_AUTO 2
+
+#define APC_LOCAL_PCHAN_ON 3
+
+#define APC_LOCAL_PCHAN_ON_AUTO 4
+
+/obj/machinery/power/apc/tgui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "Apc", "[area.name] - APC")
+		ui.open()
+
+/obj/machinery/power/apc/tgui_data(mob/user, datum/tgui/ui, datum/tgui_state/state)
+	var/obj/item/cell/cell = get_cell()
+	var/obj/item/stock_parts/power/battery/power = get_component_of_type(/obj/item/stock_parts/power/battery)
+	var/charge_watts = 0
+	if(charging == 1 && power && power.cell)
+		charge_watts = max(round((power.cell.charge - power.last_cell_charge) / CELLRATE), 0)
+	var/list/data = list(
+		"areaName" = area.name,
+		"locked" = (locked && !emagged) ? TRUE : FALSE,
+		"isOperating" = !!operating,
+		"externalPower" = main_status,
+		"powerCellStatus" = cell ? round(cell.percent(), 0.1) : null,
+		"chargeMode" = !!chargemode,
+		"chargingStatus" = charging,
+		"totalLoad" = round(lastused_total),
+		"totalCharging" = charge_watts,
+		"coverLocked" = !!coverlocked,
+		"failTime" = failure_timer * 2,
+		"shorted" = !!shorted,
+		"siliconUser" = (istype(user, /mob/living/silicon) || (isghost(user) && isadmin(user))),
+		"powerChannels" = list(
+			list(
+				"id" = "eqp",
+				"title" = "Equipment",
+				"powerLoad" = round(lastused_equip),
+				"status" = equipment,
+				"active" = (equipment >= APC_LOCAL_PCHAN_ON),
+				"auto" = (equipment == APC_LOCAL_PCHAN_OFF_AUTO || equipment == APC_LOCAL_PCHAN_ON_AUTO),
+			),
+			list(
+				"id" = "lgt",
+				"title" = "Lighting",
+				"powerLoad" = round(lastused_light),
+				"status" = lighting,
+				"active" = (lighting >= APC_LOCAL_PCHAN_ON),
+				"auto" = (lighting == APC_LOCAL_PCHAN_OFF_AUTO || lighting == APC_LOCAL_PCHAN_ON_AUTO),
+			),
+			list(
+				"id" = "env",
+				"title" = "Environment",
+				"powerLoad" = round(lastused_environ),
+				"status" = environ,
+				"active" = (environ >= APC_LOCAL_PCHAN_ON),
+				"auto" = (environ == APC_LOCAL_PCHAN_OFF_AUTO || environ == APC_LOCAL_PCHAN_ON_AUTO),
+			),
+		),
+	)
+	return data
+
+/obj/machinery/power/apc/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state)
+	. = ..()
+	if(.)
+		return
+
+	if(!istype(usr, /mob/living/silicon) && (locked && !emagged) && !(isghost(usr) && isadmin(usr)))
+		to_chat(usr, "You must unlock the panel to use this!")
+		return FALSE
+
+	switch(action)
+		if("lock")
+			coverlocked = !coverlocked
+			return TRUE
+		if("reboot")
+			failure_timer = 0
+			update_icon()
+			update()
+			return TRUE
+		if("breaker")
+			toggle_breaker()
+			return TRUE
+		if("cmode")
+			set_chargemode(!chargemode)
+			if(!chargemode)
+				charging = 0
+				update_icon()
+			return TRUE
+		if("channel")
+			var/val = text2num(params["val"])
+			if(!(val in list(0, 1, 2)))
+				return FALSE
+			switch(params["id"])
+				if("eqp")
+					equipment = setsubsystem(val)
+				if("lgt")
+					lighting = setsubsystem(val)
+				if("env")
+					environ = setsubsystem(val)
+				else
+					return FALSE
+			force_update_channels()
+			return TRUE
+		if("overload")
+			if(!istype(usr, /mob/living/silicon))
+				return FALSE
+			overload_lighting()
+			return TRUE
+		if("toggleaccess")
+			if(!istype(usr, /mob/living/silicon))
+				return FALSE
+			if(emagged || MACHINE_IS_BROKEN(src) || GET_FLAGS(stat, MACHINE_STAT_MAINT))
+				to_chat(usr, "The APC does not respond to the command.")
+				return FALSE
+			locked = !locked
+			update_icon()
+			return TRUE
+
+#undef APC_LOCAL_PCHAN_OFF
+
+#undef APC_LOCAL_PCHAN_OFF_TEMP
+
+#undef APC_LOCAL_PCHAN_OFF_AUTO
+
+#undef APC_LOCAL_PCHAN_ON
+
+#undef APC_LOCAL_PCHAN_ON_AUTO

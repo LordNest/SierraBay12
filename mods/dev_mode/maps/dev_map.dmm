@@ -1,28 +1,15 @@
 //MAP CONVERTED BY dmm2tgm.py THIS HEADER COMMENT PREVENTS RECONVERSION, DO NOT REMOVE
-"apW" = (
-/obj/item/artefact/svetlyak,
-/turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/liberia/atmos)
 "cpC" = (
-/obj/item/clothing/suit/storage/hooded/cultrobes/eldritch,
+/mob/living/carbon/human/dummy/mortal/crimson_rig,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
 "cPZ" = (
 /obj/item/gun/projectile/automatic,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
-"djw" = (
-/turf/simulated/floor/exoplanet/titan_water/middle,
-/area/centcom)
-"dlo" = (
-/obj/titan_fluid,
-/turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/centcom)
 "dRf" = (
+/mob/living/carbon/human/dummy/mortal/merc,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/liberia/atmos)
-"dSB" = (
-/turf/simulated/floor/exoplanet/titan_water/minimal,
 /area/centcom)
 "eDA" = (
 /obj/random/biggun,
@@ -47,16 +34,12 @@
 "jet" = (
 /turf/space,
 /area/space)
-"jjy" = (
-/obj/item/artefact/svetlyak,
-/turf/simulated/floor/exoplanet/titan_water/middle,
-/area/liberia/atmos)
 "jDb" = (
 /obj/item/gun/projectile/automatic/nt41,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
-"jGF" = (
-/obj/item/clothing/suit/storage/hooded/cultrobes/eldritch/flesh,
+"jIh" = (
+/mob/living/carbon/human/dummy/mortal/eod_rig,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
 "kSl" = (
@@ -74,7 +57,7 @@
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
 "mJI" = (
-/mob/living/carbon/human/dummy,
+/mob/living/carbon/human/dummy/mortal,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
 "nsq" = (
@@ -92,23 +75,14 @@
 "nFA" = (
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
-"nHe" = (
-/obj/item/clothing/accessory/amulet/eldritch_amulet,
-/turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/centcom)
 "odH" = (
-/turf/simulated/floor/exoplanet/titan_water/middle,
-/area/liberia/atmos)
-"ooX" = (
-/mob/living/carbon/human,
+/mob/living/carbon/human/dummy/mortal/tactical,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
-"pnX" = (
-/turf/simulated/floor/exoplanet/titan_water/maximum,
-/area/liberia/atmos)
-"pxw" = (
-/turf/simulated/floor/exoplanet/titan_water/minimal,
-/area/liberia/atmos)
+"ooX" = (
+/mob/living/carbon/human/dummy/mortal/medium,
+/turf/simulated/floor/exoplanet/concrete/reinforced/road,
+/area/centcom)
 "pSk" = (
 /obj/landmark{
 	name = "Observer-Start"
@@ -123,11 +97,7 @@
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
 "qRd" = (
-/obj/item/clothing/suit/space/void/security,
-/turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/liberia/atmos)
-"qXU" = (
-/obj/item/clothing/accessory/amulet/heretic_focus,
+/mob/living/carbon/human/dummy/mortal/light,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
 "reO" = (
@@ -149,17 +119,6 @@
 "uzJ" = (
 /turf/unsimulated/wall,
 /area/centcom)
-"uVd" = (
-/obj/item/clothing/suit/space/void/atmos,
-/turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/liberia/atmos)
-"vpb" = (
-/obj/item/clothing/suit/storage/hooded/cultrobes/void,
-/turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/centcom)
-"vuz" = (
-/turf/simulated/floor/exoplanet/titan_water/maximum,
-/area/centcom)
 "vLC" = (
 /obj/item/gun/projectile/automatic/merc_smg,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
@@ -172,10 +131,6 @@
 /obj/item/gun/energy/laser,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
 /area/centcom)
-"xbv" = (
-/obj/item/clothing/suit/space/void/merc,
-/turf/simulated/floor/exoplanet/concrete/reinforced/road,
-/area/liberia/atmos)
 "xBf" = (
 /obj/item/gun/energy/lasercannon,
 /turf/simulated/floor/exoplanet/concrete/reinforced/road,
@@ -218,11 +173,11 @@ nFA
 nFA
 nFA
 nFA
-apW
-dRf
-dRf
-dRf
-apW
+nFA
+nFA
+nFA
+nFA
+mJI
 nFA
 nFA
 nFA
@@ -248,11 +203,11 @@ nFA
 nFA
 nFA
 nFA
-dRf
-pxw
-pxw
-pxw
-uVd
+nFA
+nFA
+nFA
+nFA
+mJI
 nFA
 nFA
 nFA
@@ -278,11 +233,11 @@ nFA
 nFA
 nFA
 nFA
-dRf
-pxw
-pxw
-pxw
-xbv
+nFA
+nFA
+nFA
+nFA
+qRd
 nFA
 nFA
 nFA
@@ -308,16 +263,16 @@ nFA
 nFA
 nFA
 nFA
-dRf
-pxw
-pxw
-pxw
+nFA
+nFA
+nFA
+nFA
 qRd
-dSB
-dSB
-dSB
-dSB
-dSB
+nFA
+nFA
+nFA
+nFA
+nFA
 nFA
 nFA
 nFA
@@ -338,23 +293,23 @@ nFA
 nFA
 nFA
 nFA
-dRf
-odH
-odH
-odH
-dRf
-dSB
-djw
-djw
-djw
-dSB
 nFA
 nFA
-qXU
-cpC
-jGF
+nFA
 nFA
 ooX
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
 uzJ
 kWp
 kWp
@@ -368,23 +323,23 @@ nFA
 nFA
 nFA
 nFA
-dRf
-odH
-jjy
-odH
-dRf
-dSB
-djw
-vuz
-djw
-dSB
 nFA
 nFA
-nHe
-vpb
 nFA
 nFA
 ooX
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
 uzJ
 kWp
 kWp
@@ -398,23 +353,23 @@ nFA
 nFA
 nFA
 nFA
-dRf
+nFA
+nFA
+nFA
+nFA
 odH
-odH
-odH
-dRf
-dSB
-djw
-djw
-djw
-dSB
 nFA
 nFA
 nFA
 nFA
 nFA
 nFA
-ooX
+nFA
+nFA
+nFA
+nFA
+nFA
+nFA
 uzJ
 kWp
 kWp
@@ -428,23 +383,23 @@ nFA
 nFA
 nFA
 nFA
-dRf
-pnX
-pnX
-pnX
-dRf
-dSB
-dSB
-dSB
-dSB
-dSB
+nFA
+nFA
+nFA
+nFA
+odH
+nFA
+nFA
+nFA
+nFA
+nFA
 nFA
 nFA
 pSk
 nFA
 nFA
 nFA
-ooX
+nFA
 uzJ
 kWp
 kWp
@@ -458,10 +413,10 @@ nFA
 nFA
 nFA
 nFA
-dRf
-pnX
-pnX
-pnX
+nFA
+nFA
+nFA
+nFA
 dRf
 nFA
 nFA
@@ -488,10 +443,10 @@ nFA
 nFA
 nFA
 nFA
-dRf
-pnX
-pnX
-pnX
+nFA
+nFA
+nFA
+nFA
 dRf
 nFA
 nFA
@@ -518,15 +473,15 @@ nFA
 nFA
 nFA
 nFA
-apW
-dRf
-dRf
-dRf
-apW
 nFA
-dlo
-dlo
-dlo
+nFA
+nFA
+nFA
+cpC
+nFA
+nFA
+nFA
+nFA
 nFA
 nFA
 nFA
@@ -552,11 +507,11 @@ nFA
 nFA
 nFA
 nFA
+cpC
 nFA
 nFA
-dlo
-dlo
-dlo
+nFA
+nFA
 nFA
 uzJ
 nFA
@@ -582,11 +537,11 @@ nFA
 nFA
 nFA
 nFA
+jIh
 nFA
 nFA
-dlo
-dlo
-dlo
+nFA
+nFA
 mJI
 sJt
 nFA
@@ -612,7 +567,7 @@ nFA
 nFA
 nFA
 nFA
-nFA
+jIh
 nFA
 nFA
 nFA

@@ -6,6 +6,7 @@
 	desc = "Passively injects air into its surroundings. Has a valve attached to it that can control flow rate."
 
 	use_power = POWER_USE_OFF
+	init_flags = FLAGS_OFF // [SIERRA-ADD] - Unqueue when off or inoperable
 	idle_power_usage = 150		//internal circuitry, friction losses and stuff
 	power_rating = 45000	//45000 W ~ 60 HP
 
@@ -32,6 +33,25 @@
 
 	set_frequency(frequency)
 	broadcast_status()
+	// [SIERRA-ADD]
+	if(use_power && !inoperable())
+		START_PROCESSING_MACHINE(src, MACHINERY_PROCESS_SELF)
+
+/obj/machinery/atmospherics/unary/outlet_injector/power_change()
+	. = ..()
+	if(use_power && !inoperable())
+		START_PROCESSING_MACHINE(src, MACHINERY_PROCESS_SELF)
+
+/obj/machinery/atmospherics/unary/outlet_injector/update_use_power(new_use_power)
+	..()
+	if(use_power && !inoperable())
+		START_PROCESSING_MACHINE(src, MACHINERY_PROCESS_SELF)
+
+/obj/machinery/atmospherics/unary/outlet_injector/set_broken(new_state, cause)
+	. = ..()
+	if(. && !new_state && use_power && !inoperable())
+		START_PROCESSING_MACHINE(src, MACHINERY_PROCESS_SELF)
+	// [/SIERRA-ADD]
 
 
 /obj/machinery/atmospherics/unary/outlet_injector/Destroy()
@@ -62,25 +82,7 @@
 				add_underlay(T,, dir)
 
 /obj/machinery/atmospherics/unary/outlet_injector/ui_interact(mob/user, ui_key = "main", datum/nanoui/ui = null, force_open = 1)
-	if(inoperable())
-		return
-
-	var/data[0]
-
-	data = list(
-		"on" = use_power,
-		"id" = id,
-		"frequency" = frequency,
-		"flow_rate" = volume_rate,
-		"last_flow_rate" = round(last_flow_rate*10),
-	)
-
-	ui = SSnano.try_update_ui(user, src, ui_key, ui, data, force_open)
-	if (!ui)
-		ui = new(user, src, ui_key, "injector.tmpl", name, 480, 240)
-		ui.set_initial_data(data)
-		ui.open()
-		ui.set_auto_update(1)
+	tgui_interact(user)
 
 /obj/machinery/atmospherics/unary/outlet_injector/Topic(href,href_list)
 	if((. = ..())) return
@@ -92,6 +94,7 @@
 	if(href_list["settag"])
 		var/t = sanitizeSafe(input(usr, "Enter the ID tag for [src.name]", src.name, id), MAX_NAME_LEN)
 		id = t
+		radio_connection?.invalidate_receiver_index(RADIO_ATMOSIA) // [SIERRA-ADD]
 		. = 1
 
 	if(href_list["setfreq"])
@@ -112,17 +115,20 @@
 		src.update_icon()
 
 /obj/machinery/atmospherics/unary/outlet_injector/interface_interact(mob/user)
-	ui_interact(user)
+	tgui_interact(user)
 	return TRUE
 
 /obj/machinery/atmospherics/unary/outlet_injector/Process()
-	..()
+	// [SIERRA-EDIT] - Skip parent build_network() when already networked, and unqueue when off/inoperable
+	if(!network && node)
+		build_network()
 
 	last_power_draw = 0
 	last_flow_rate = 0
 
 	if((inoperable()) || !use_power)
-		return
+		return PROCESS_KILL
+	// [/SIERRA-EDIT]
 
 	var/power_draw = -1
 	var/datum/gas_mixture/environment = loc.return_air()
@@ -167,6 +173,13 @@
 	frequency = new_frequency
 	if(frequency)
 		radio_connection = radio_controller.add_object(src, frequency, RADIO_ATMOSIA)
+
+// [SIERRA-ADD]
+/obj/machinery/atmospherics/unary/outlet_injector/set_variable_value(varname, value)
+	. = ..()
+	if(varname == "id")
+		radio_connection?.invalidate_receiver_index(RADIO_ATMOSIA)
+// [/SIERRA-ADD]
 
 /obj/machinery/atmospherics/unary/outlet_injector/proc/broadcast_status()
 	if(!radio_connection)
@@ -224,3 +237,64 @@
 		return TRUE
 
 	return ..()
+
+/obj/machinery/atmospherics/unary/outlet_injector/tgui_state(mob/user)
+	return GLOB.tgui_default_state
+
+/obj/machinery/atmospherics/unary/outlet_injector/tgui_status(mob/user, datum/tgui_state/state)
+	if(inoperable())
+		return STATUS_CLOSE
+	return min(..(), CanUseTopic(user))
+
+/obj/machinery/atmospherics/unary/outlet_injector/tgui_interact(mob/user, datum/tgui/ui)
+	if(inoperable())
+		return
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "OutletInjector", name)
+		ui.open()
+
+/obj/machinery/atmospherics/unary/outlet_injector/tgui_data(mob/user, datum/tgui/ui, datum/tgui_state/state)
+	return list(
+		"on" = !!use_power,
+		"id" = id || "",
+		"frequency" = frequency,
+		"flow_rate" = round(volume_rate, 0.1),
+		"max_flow_rate" = air_contents.volume,
+		"last_flow_rate" = round(last_flow_rate, 0.1),
+	)
+
+/obj/machinery/atmospherics/unary/outlet_injector/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state)
+	. = ..()
+	if(.)
+		return
+	switch(action)
+		if("power")
+			update_use_power(!use_power)
+		if("set_flow_rate")
+			var/raw = params["value"]
+			if(raw == "max")
+				volume_rate = air_contents.volume
+			else if(raw == "min")
+				volume_rate = 0
+			else
+				var/new_rate = istext(raw) ? text2num(raw) : raw
+				if(!isnum(new_rate))
+					return FALSE
+				volume_rate = clamp(new_rate, 0, air_contents.volume)
+		if("set_tag")
+			var/raw = params["value"]
+			if(!istext(raw))
+				return FALSE
+			id = sanitizeSafe(raw, MAX_NAME_LEN)
+			radio_connection?.invalidate_receiver_index(RADIO_ATMOSIA)
+		if("set_frequency")
+			var/raw = istext(params["value"]) ? text2num(params["value"]) : params["value"]
+			if(!isnum(raw))
+				return FALSE
+			set_frequency(clamp(round(raw), 1200, 1600))
+		else
+			return FALSE
+	update_icon()
+	add_fingerprint(ui.user)
+	return TRUE

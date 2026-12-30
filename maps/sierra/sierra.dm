@@ -81,6 +81,7 @@
 	#include "items/clothing/override.dm"
 	#include "items/clothing/storages.dm"
 	#include "items/clothing/security.dm"
+	#include "items/clothing/mech_pilot_rig.dm"
 
 	// --- JOB SECTION --- //
 	#include "job\_job_defines.dm"
@@ -111,6 +112,7 @@
 	#include "machinery/tcomms.dm"
 	#include "machinery/thrusters.dm"
 	#include "machinery/uniform_vendor.dm"
+	#include "../../mods/_master_files/maps/sierra/machinery/uniform_vendor.dm" // [SIERRA-ADD]
 	#include "machinery/vendors.dm"
 
 	// --- STRUCTURES --- //
@@ -177,6 +179,7 @@
 	#include "../away/meatstation/meatstation.dm"
 	#include "../away/miningstation/miningstation.dm"
 	#include "../away/mininghome/mininghome.dm"
+	#include "../../mods/_maps/psistation/psistation.dm"
 	#include "../../mods/_maps/scavver/scavver_gantry.dm"
 	#include "../away/abandoned_hotel/abandoned_hotel.dm"
 	#include "../away/spy_station/spy_station.dm"

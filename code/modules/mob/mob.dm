@@ -1,4 +1,6 @@
 /mob/Destroy()
+	SStgui?.close_user_uis(src)
+	SSnano?.close_user_uis(src)
 	STOP_PROCESSING_MOB(src)
 	GLOB.dead_mobs -= src
 	GLOB.alive_mobs -= src
@@ -266,6 +268,9 @@
 
 /mob/proc/is_deaf()
 	return ((sdisabilities & DEAFENED) || ear_deaf || incapacitated(INCAPACITATION_KNOCKOUT))
+
+/mob/proc/get_hearing_loss()
+	return 0
 
 /mob/proc/is_physically_disabled()
 	return incapacitated(INCAPACITATION_DISABLED)

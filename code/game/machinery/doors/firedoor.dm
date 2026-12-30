@@ -22,6 +22,9 @@
 	closed_layer = ABOVE_WINDOW_LAYER
 	movable_flags = MOVABLE_FLAG_Z_INTERACT
 	pry_mod = 0.75
+	explosion_resistance = 2
+	health_max = 200
+	health_flags = HEALTH_FLAG_BREAKABLE
 	atom_flags = ATOM_FLAG_ADJACENT_EXCEPTION
 	var/locked = FALSE //If the door is forced open, it will not close again until the next atmosphere alert in the area
 
@@ -81,6 +84,9 @@
 		if(istype(A) && !(A in areas_added))
 			LAZYADD(A.all_doors, src)
 			areas_added += A
+
+	if(density) // [SIERRA-ADD] - Only process closed firedoors
+		START_PROCESSING_MACHINE(src, MACHINERY_PROCESS_SELF)
 
 /obj/machinery/door/firedoor/Destroy()
 	for(var/area/A in areas_added)
@@ -154,8 +160,8 @@
 		to_chat(user, SPAN_WARNING("\The [src] is welded shut!"))
 		return
 
-	if(density && (inoperable())) //can still close without power
-		to_chat(user, "\The [src] is not functioning - you'll have to force it open manually.")
+	if(MACHINE_IS_BROKEN(src) || (density && inoperable())) //can still close without power, but not when broken
+		to_chat(user, "\The [src] is not functioning - you'll have to force it [density ? "open" : "closed"] manually.")
 		return
 
 	var/alarmed = lockdown
@@ -304,7 +310,7 @@
 			else
 				spawn(0)
 					locked = FALSE
-					close()
+					close(TRUE)
 		return TRUE
 
 	return ..()
@@ -324,8 +330,23 @@
 
 	return FA
 
+/obj/machinery/door/firedoor/on_broken()
+	set_broken(TRUE, MACHINE_BROKEN_HEALTH)
+
+/obj/machinery/door/firedoor/on_unbroken()
+	set_broken(FALSE, MACHINE_BROKEN_HEALTH)
+
+/obj/machinery/door/firedoor/on_death()
+	visible_message(SPAN_DANGER("\The [src] completely breaks apart!"))
+	var/obj/structure/broken_door/firedoor/broken_door = new(loc)
+	transfer_fingerprints_to(broken_door)
+	broken_door.dir = dir
+	qdel_self()
+
 // CHECK PRESSURE
 /obj/machinery/door/firedoor/Process()
+	if(!density && !closing) // [SIERRA-ADD] - Stop processing once opened
+		return PROCESS_KILL
 	if(density && next_process_time <= world.time)
 		next_process_time = world.time + 100		// 10 second delays between process updates
 		var/changed = 0
@@ -380,8 +401,13 @@
 			close()
 	return
 
-/obj/machinery/door/firedoor/close()
-	if(closing || locked)
+/obj/machinery/door/firedoor/can_close(forced = FALSE)
+	if (!forced && MACHINE_IS_BROKEN(src))
+		return FALSE
+	return ..()
+
+/obj/machinery/door/firedoor/close(forced = FALSE)
+	if(closing || locked || !can_close(forced))
 		return
 
 	//SIERRA-ADD - Мехи мешают закрыться пожарным шлюзам
@@ -438,6 +464,7 @@
 					M.Move(get_step(src, direction))
 	playsound(loc, close_sound, 25, TRUE)
 	closing = FALSE
+	START_PROCESSING_MACHINE(src, MACHINERY_PROCESS_SELF) // [SIERRA-ADD]
 	return ..()
 
 /obj/machinery/door/firedoor/open(forced = FALSE)

@@ -143,6 +143,8 @@
 
 
 /obj/item/paper/proc/show_content(mob/user, force, editable)
+	if(user)
+		get_asset_datum(/datum/asset/simple/paper).send(user)
 	if (!readable || is_memo)
 		return
 	if (isclient(user))
@@ -577,7 +579,9 @@
 			return TRUE
 		var/obj/item/paper_bundle/attacking_bundle = P
 		attacking_bundle.insert_sheet_at(user, (length(attacking_bundle.pages))+1, src)
-		attacking_bundle.update_icon()
+		// [SIERRA-TWEAK] - UTILITY_ITEMS - The insertion override updates the icon.
+		// attacking_bundle.update_icon()
+		// [SIERRA-TWEAK-END]
 		return TRUE
 	return ..()
 

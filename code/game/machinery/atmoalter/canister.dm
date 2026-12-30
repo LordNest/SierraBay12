@@ -15,6 +15,7 @@
 
 	var/canister_color = "yellow"
 	var/can_label = 1
+	var/last_icon_key // [SIERRA-ADD] - Skip ClearOverlays/AddOverlays when canister icon state is unchanged
 	start_pressure = 45 * ONE_ATMOSPHERE
 	var/temperature_resistance = 1000 + T0C
 	volume = 1000
@@ -121,10 +122,30 @@
 
 
 /obj/machinery/portable_atmospherics/canister/on_update_icon()
+	// [SIERRA-EDIT] - Early out when canister visual key has not changed
 	if (destroyed)
+		if (last_icon_key == "dead")
+			return
+		last_icon_key = "dead"
 		ClearOverlays()
 		icon_state = "[canister_color]-1"
 		return
+
+	var/tank_pressure = return_pressure()
+	var/p_tier
+	if (tank_pressure <= CANISTER_PRESSURE_EMPTY)
+		p_tier = 0
+	else if (tank_pressure <= CANISTER_PRESSURE_LOW)
+		p_tier = 1
+	else if (tank_pressure <= CANISTER_PRESSURE_MID)
+		p_tier = 2
+	else
+		p_tier = 3
+
+	var/new_key = "[canister_color]|[!!holding]|[!!connected_port]|[p_tier]"
+	if (new_key == last_icon_key)
+		return
+	last_icon_key = new_key
 
 	if (icon_state != "[canister_color]")
 		icon_state = "[canister_color]"
@@ -135,16 +156,8 @@
 		AddOverlays("can-open")
 	if (connected_port)
 		AddOverlays("can-connector")
-
-	var/tank_pressure = return_pressure()
-	if (tank_pressure <= CANISTER_PRESSURE_EMPTY)
-		AddOverlays("can-o0")
-	else if (tank_pressure <= CANISTER_PRESSURE_LOW)
-		AddOverlays("can-o1")
-	else if (tank_pressure <= CANISTER_PRESSURE_MID)
-		AddOverlays("can-o2")
-	else
-		AddOverlays("can-o3")
+	AddOverlays("can-o[p_tier]")
+	// [/SIERRA-EDIT]
 
 /obj/machinery/portable_atmospherics/canister/get_material_melting_point()
 	return temperature_resistance
@@ -191,7 +204,9 @@
 	else
 		can_label = 0
 
-	air_contents.react() //cooking up air cans - add phoron and oxygen, then heat above PHORON_MINIMUM_BURN_TEMPERATURE
+	// [SIERRA-EDIT] - Parent already calls react() when !connected_port; skip cold mixtures below burn threshold
+	if(connected_port && air_contents.temperature > PHORON_MINIMUM_BURN_TEMPERATURE)
+		air_contents.react() //cooking up air cans - add phoron and oxygen, then heat above PHORON_MINIMUM_BURN_TEMPERATURE
 
 /obj/machinery/portable_atmospherics/canister/proc/return_temperature()
 	var/datum/gas_mixture/GM = src.return_air()
@@ -217,38 +232,20 @@
 			var/datum/gas_mixture/removed = air_contents.remove(transfer_moles)
 			thejetpack.merge(removed)
 			to_chat(user, "You pulse-pressurize your jetpack from the tank.")
+		SStgui.update_uis(src)
 		return TRUE
 
 	. = ..()
 
 	SSnano.update_uis(src) // Update all NanoUIs attached to src
+	SStgui.update_uis(src)
 
 /obj/machinery/portable_atmospherics/canister/interface_interact(mob/user)
-	ui_interact(user)
+	tgui_interact(user)
 	return TRUE
 
 /obj/machinery/portable_atmospherics/canister/ui_interact(mob/user, ui_key = "main", datum/nanoui/ui = null, force_open = 1)
-	// this is the data which will be sent to the ui
-	var/data[0]
-	data["name"] = name
-	data["canLabel"] = can_label ? 1 : 0
-	data["portConnected"] = connected_port ? 1 : 0
-	data["tankPressure"] = round(air_contents.return_pressure() ? air_contents.return_pressure() : 0)
-	data["releasePressure"] = round(release_pressure ? release_pressure : 0)
-	data["minReleasePressure"] = round(ONE_ATMOSPHERE/10)
-	data["maxReleasePressure"] = round(10*ONE_ATMOSPHERE)
-	data["valveOpen"] = valve_open ? 1 : 0
-
-	data["hasHoldingTank"] = holding ? 1 : 0
-	if (holding)
-		data["holdingTank"] = list("name" = holding.name, "tankPressure" = round(holding.air_contents.return_pressure()))
-
-	ui = SSnano.try_update_ui(user, src, ui_key, ui, data, force_open)
-	if (!ui)
-		ui = new(user, src, ui_key, "canister.tmpl", "Canister", 480, 400)
-		ui.set_initial_data(data)
-		ui.open()
-		ui.set_auto_update(1)
+	tgui_interact(user)
 
 /obj/machinery/portable_atmospherics/canister/OnTopic(mob/user, href_list, state)
 	if(href_list["toggle"])
@@ -441,3 +438,107 @@
 	air_contents.adjust_gas(GAS_CHLORINE, MolesForPressure())
 	update_icon()
 // End debug tanks.
+
+/obj/machinery/portable_atmospherics/canister/attack_ai(mob/user)
+	tgui_interact(user)
+
+/obj/machinery/portable_atmospherics/canister/attack_ghost(mob/user)
+	tgui_interact(user)
+
+/obj/machinery/portable_atmospherics/canister/tgui_status(mob/user, datum/tgui_state/state)
+	if(destroyed)
+		return STATUS_CLOSE
+	return ..()
+
+/obj/machinery/portable_atmospherics/canister/tgui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "Canister", name)
+		ui.open()
+
+/obj/machinery/portable_atmospherics/canister/tgui_data(mob/user, datum/tgui/ui, datum/tgui_state/state)
+	var/list/data = list(
+		"name" = name,
+		"canLabel" = !!can_label,
+		"portConnected" = !!connected_port,
+		"tankPressure" = round(air_contents ? air_contents.return_pressure() : 0),
+		"pressureLimit" = round(CANISTER_PRESSURE_HIGH),
+		"releasePressure" = round(release_pressure || 0),
+		"defaultReleasePressure" = round(ONE_ATMOSPHERE),
+		"minReleasePressure" = round(ONE_ATMOSPHERE / 10),
+		"maxReleasePressure" = round(10 * ONE_ATMOSPHERE),
+		"valveOpen" = !!valve_open,
+		"holdingTank" = holding ? list(
+			"name" = holding.name,
+			"tankPressure" = round(holding.air_contents ? holding.air_contents.return_pressure() : 0),
+		) : null,
+		"holdingTankLeakPressure" = TANK_LEAK_PRESSURE,
+		"holdingTankFragPressure" = TANK_RUPTURE_PRESSURE,
+	)
+	return data
+
+/obj/machinery/portable_atmospherics/canister/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state)
+	. = ..()
+	if(.)
+		return TRUE
+
+	var/mob/user = ui.user
+	switch(action)
+		if("valve")
+			if(!valve_open && !holding)
+				log_open()
+			valve_open = !valve_open
+			return TRUE
+
+		if("eject")
+			if(!holding)
+				return FALSE
+			if(valve_open)
+				valve_open = FALSE
+			if(istype(holding, /obj/item/tank))
+				holding.manipulated_by = user.real_name
+			holding.dropInto(loc)
+			holding = null
+			update_icon()
+			return TRUE
+
+		if("pressure")
+			var/min_p = round(ONE_ATMOSPHERE / 10)
+			var/max_p = round(10 * ONE_ATMOSPHERE)
+			if(!isnull(params["pressure"]))
+				var/target_p = istext(params["pressure"]) ? text2num(params["pressure"]) : params["pressure"]
+				if(!isnum(target_p))
+					return FALSE
+				release_pressure = clamp(round(target_p), min_p, max_p)
+				return TRUE
+			if(!isnull(params["adj"]))
+				var/diff = istext(params["adj"]) ? text2num(params["adj"]) : params["adj"]
+				if(!isnum(diff))
+					return FALSE
+				release_pressure = clamp(round(release_pressure + diff), min_p, max_p)
+				return TRUE
+			return FALSE
+
+		if("relabel")
+			if(!can_label)
+				return FALSE
+			var/list/colors = list(
+				"\[N2O\]" = "redws",
+				"\[N2\]" = "red",
+				"\[O2\]" = "blue",
+				"\[Phoron\]" = "orange",
+				"\[CO2\]" = "black",
+				"\[H2\]" = "purple",
+				"\[Air\]" = "grey",
+				"\[CAUTION\]" = "yellow",
+			)
+			var/label = tgui_input_list(user, "Choose canister label", "Gas Canister", colors)
+			if(!label || !(label in colors) || QDELETED(src) || tgui_status(user, state) != STATUS_INTERACTIVE || !can_label)
+				return TRUE
+			canister_color = colors[label]
+			icon_state = colors[label]
+			SetName("\improper Canister: [label]")
+			update_icon()
+			return TRUE
+
+	return FALSE

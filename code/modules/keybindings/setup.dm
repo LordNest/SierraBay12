@@ -84,7 +84,7 @@
 /client/proc/reset_macros(skip_alert = FALSE)
 	var/answer
 	if(!skip_alert)
-		answer = alert(src, "Change your keyboard language to ENG", "Reset macros")
+		answer = tgui_alert(src, "Change your keyboard language to ENG", "Reset macros")
 	if(skip_alert || answer)
 		set_macros()
 		to_chat(src, SPAN_NOTICE("Keybindings were fixed."))
@@ -105,3 +105,5 @@
 	//In case one got stuck and the previous loop didn't clean it, somehow.
 	for(var/key in key_combos_held)
 		keyUp(key_combos_held[key])
+	calculate_move_dir()
+	clear_move_buffer()

@@ -29,7 +29,7 @@
 
 
 	min_skill = list(
-			SKILL_BUREAUCRACY	=	SKILL_BASIC,
+			SKILL_BUREAUCRACY	=	SKILL_TRAINED,
 			SKILL_COMPUTER		=	SKILL_BASIC,
 			SKILL_FINANCE		=	SKILL_BASIC,
 			SKILL_BOTANY		=	SKILL_BASIC,
@@ -131,6 +131,8 @@
 			"Field Assistant"
 		)
 
+	min_skill = list(SKILL_SCIENCE = SKILL_BASIC)
+
 	max_skill = list(
 			SKILL_DEVICES		=	SKILL_MAX,
 			SKILL_SCIENCE		=	SKILL_MAX,
@@ -153,7 +155,7 @@
 			access_research,	access_mining_office,
 			access_petrov,		access_expedition_shuttle,
 			access_guppy,		access_hangar,
-			access_research_storage
+			access_research_storage,		access_xenoarch
 		)
 
 
